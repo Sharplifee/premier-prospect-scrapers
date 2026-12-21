@@ -26,16 +26,17 @@ def browse(pw, sess, phone):
     p = ctx.new_page()
     p.goto(f'{BASE}/index.html', wait_until='networkidle'); p.wait_for_timeout(3000)
     for y in range(0, 3000, 400): p.mouse.wheel(0, 400); p.wait_for_timeout(250)
-    p.locator('a[href="leads.html"]:visible').first.click() if p.locator('a[href="leads.html"]:visible').count() else p.goto(f'{BASE}/leads.html')
+    (p.locator('nav.tabs a[href="leads.html"]') if phone else p.locator('aside a[href="leads.html"]')).first.click()
     p.wait_for_selector('#rows table', timeout=60000); p.wait_for_timeout(1500)
     p.click('#s'); p.keyboard.type(TYPED, delay=40); p.click('button:has-text("Apply")'); p.wait_for_timeout(2500)
     p.click('button:has-text("Reset")'); p.wait_for_selector('#rows table tbody tr', timeout=60000); p.wait_for_timeout(1200)
     p.locator('#rows table tbody tr').first.click(); p.wait_for_selector('#drawer.open', timeout=15000); p.wait_for_timeout(2500)
     p.keyboard.press('Escape'); p.wait_for_timeout(800)
     for y in range(0, 2400, 400): p.mouse.wheel(0, 400); p.wait_for_timeout(250)
-    link = p.locator('a[href="pipeline.html"]:visible')
-    if link.count(): link.first.click()
-    else: p.locator('[data-track="tab-more"]').click(); p.wait_for_timeout(600); p.locator('a[href="pipeline.html"]:visible').first.click()
+    if phone:   # on a phone the page list lives in the More sheet
+        p.locator('[data-track="tab-more"]').click(); p.wait_for_timeout(800); p.locator('#pp-more a[href="pipeline.html"]').click()
+    else:
+        p.locator('aside a[href="pipeline.html"]').click()
     p.wait_for_load_state('networkidle'); p.wait_for_timeout(3000)
     return ctx, p
 
