@@ -24,7 +24,7 @@ def browse(pw, sess, phone):
         ctx = pw.chromium.launch().new_context(viewport={'width': 1366, 'height': 900}, user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0 ' + MARK)
     ctx.add_init_script(f"try{{localStorage.setItem('pp.session', {json.dumps(json.dumps(sess))})}}catch(e){{}}")
     p = ctx.new_page()
-    p.goto(f'{BASE}/index.html', wait_until='networkidle'); p.wait_for_timeout(3000)
+    p.goto(f'{BASE}/index.html', wait_until='load', timeout=90000); p.wait_for_timeout(3000)
     for y in range(0, 3000, 400): p.mouse.wheel(0, 400); p.wait_for_timeout(250)
     (p.locator('nav.tabs a[href="leads.html"]') if phone else p.locator('aside a[href="leads.html"]')).first.click()
     p.wait_for_selector('#rows table', timeout=60000); p.wait_for_timeout(1500)
@@ -37,7 +37,7 @@ def browse(pw, sess, phone):
         p.locator('[data-track="tab-more"]').click(); p.wait_for_timeout(800); p.locator('#pp-more a[href="pipeline.html"]').click()
     else:
         p.locator('aside a[href="pipeline.html"]').click()
-    p.wait_for_load_state('networkidle'); p.wait_for_timeout(3000)
+    p.wait_for_load_state('load'); p.wait_for_timeout(3000)
     return ctx, p
 
 def main():
