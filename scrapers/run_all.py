@@ -647,7 +647,7 @@ def pp_is_inst_local(name):
         r'\b(CITY|COUNTY|STATE OF|DEPARTMENT|DEPT|DIVISION|OFFICE|SERVICES?|RECOVERY|AGENCY|BUREAU|COMMISSION|SCHOOL|HOSPITAL|CLINIC|UNIVERSITY|CHURCH|TRUST|CORP|CORPORATION|COMPANY|CO\b|LTD|LP|GROUP|PROPERTIES|HOLDINGS|INVESTMENTS|ENTERPRISES|PARTNERS)\b', name, re.I))
 
 # ─── WASATCH COUNTY (Heber) — OnBase public-access recorder ─────────────────
-# docs.wasatch.utah.gov/PublicAccess. The portal's config claims no date search
+# docs.wasatchcounty.gov/PublicAccess (moved from docs.wasatch.utah.gov, Dec 2026). The portal's config claims no date search
 # but the API keyword 287 ("Date") accepts >= and <= operators. Verified live
 # Sept 2026: 1,388 documents in 30 days. Each result's Name is one line:
 #   "578266 - Date: 8/26/2026 - Grantor: X - Grantee: Y - Doc Type: TRUST DEED - Book and Page: …"
@@ -684,8 +684,8 @@ def scrape_wasatch_recorder():
     log.info(f'[{slug}] starting')
     s = requests.Session()
     s.headers.update({'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json', 'Content-Type': 'application/json',
-                      'Origin': 'https://docs.wasatch.utah.gov',
-                      'Referer': 'https://docs.wasatch.utah.gov/PublicAccess/sample-cq/index.html'})
+                      'Origin': 'https://docs.wasatchcounty.gov',
+                      'Referer': 'https://docs.wasatchcounty.gov/PublicAccess/sample-cq/index.html'})
     # WASATCH_DAYS lets a one-off backfill reach further back (searched in 30-day windows, each under the
     # 3,000-row query cap); the daily run looks back 30 days and dedupe keeps the history.
     total_days = int(os.environ.get('WASATCH_DAYS', '30'))
@@ -695,14 +695,22 @@ def scrape_wasatch_recorder():
         body = {"QueryID": 114, "Keywords": [
             {"ID": 287, "Value": start.strftime('%m/%d/%Y'), "KeywordOperator": ">="},
             {"ID": 287, "Value": end.strftime('%m/%d/%Y'), "KeywordOperator": "<="}], "QueryLimit": 3000}
+        # Dec 21 2026: a failed search used to be logged and skipped, so the source returned 0 and the run log said
+        # 'success' while the county portal was unreachable (old docs.wasatch.utah.gov host dead since Dec 16).
+        # Now any failure raises, and the runner records this source as status='error' with the reason.
         try:
-            r = s.post('https://docs.wasatch.utah.gov/PublicAccess/api/CustomQuery/KeywordSearch', json=body, timeout=180)
-            got = r.json().get('Data', [])
-            if len(got) >= 3000: log.warning(f'[{slug}] {start}..{end} hit the 3,000-row cap; some documents in that window were not returned')
-            rows += got
+            r = s.post('https://docs.wasatchcounty.gov/PublicAccess/api/CustomQuery/KeywordSearch', json=body, timeout=180)
+            r.raise_for_status()
+            data = r.json()
         except Exception as e:
-            log.error(f'[{slug}] search {start}..{end} failed: {e}')
-    if not rows: return 0
+            raise RuntimeError(f'Wasatch recorder search {start}..{end} failed: {type(e).__name__}: {e}') from e
+        if not isinstance(data, dict) or 'Data' not in data:
+            raise RuntimeError(f'Wasatch recorder search {start}..{end} returned an unexpected response (no Data field)')
+        got = data.get('Data') or []
+        if len(got) >= 3000: log.warning(f'[{slug}] {start}..{end} hit the 3,000-row cap; some documents in that window were not returned')
+        rows += got
+    if not rows:
+        raise RuntimeError(f'Wasatch recorder returned 0 documents for the last {total_days} days — portal or query changed?')
     signals, seen = [], set()
     for x in rows:
         line = re.sub(r'<[^>]+>', '', html.unescape(x.get('Name', '')))
