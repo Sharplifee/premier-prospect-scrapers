@@ -75,7 +75,7 @@ jobs:
             "$SUPABASE_URL/rest/v1/pp_run_log?status=eq.success&run_at=gte.${TODAY}T00:00:00Z&order=run_at.desc&limit=1&select=run_at" \
             -H "apikey: $SUPABASE_SERVICE_KEY" \
             -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
-            | python3 -c "import sys,json,traceback;d=sys.stdin.read();r=(json.loads(d) if d.strip().startswith('[') else None);print(r[0]['run_at'] if r else ('never' if r==[] else 'unknown'))" 2>/dev/null || echo unknown)
+            | python3 -c "import sys,json,traceback;d=sys.stdin.read();r=(json.loads(d) if d.strip().startswith('[') else None);print(r[0]['run_at'] if r else ('never' if r==[] else 'unknown'))" 2>/dev/null || true); LAST_RUN=${LAST_RUN:-unknown}
 
           echo "Last successful pipeline run today: $LAST_RUN"
 
@@ -94,9 +94,14 @@ jobs:
             "$SUPABASE_URL/rest/v1/pp_run_log?status=eq.success&order=run_at.desc&limit=1&select=run_at" \
             -H "apikey: $SUPABASE_SERVICE_KEY" \
             -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
-            | python3 -c "import sys,json,traceback;d=sys.stdin.read();r=(json.loads(d) if d.strip().startswith('[') else None);print(r[0]['run_at'] if r else ('never' if r==[] else 'unknown'))" 2>/dev/null || echo unknown)
+            | python3 -c "import sys,json,traceback;d=sys.stdin.read();r=(json.loads(d) if d.strip().startswith('[') else None);print(r[0]['run_at'] if r else ('never' if r==[] else 'unknown'))" 2>/dev/null || true); LAST_ANY=${LAST_ANY:-unknown}
 
           echo "Last successful run overall: $LAST_ANY"
+
+          if [ "$LAST_ANY" = "unknown" ]; then
+            echo "::warning::Could not read pp_run_log. The next step checks the database and raises the alert."
+            exit 0
+          fi
 
           if [ "$LAST_ANY" = "never" ]; then
             HOURS_AGO=999
@@ -160,7 +165,7 @@ jobs:
           LAST=$(curl -s --max-time 20 \
             "$SUPABASE_URL/rest/v1/pp_entity_conviction?select=computed_at&order=computed_at.desc&limit=1" \
             -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
-            | python3 -c "import sys,json;d=sys.stdin.read();r=json.loads(d) if d.strip().startswith('[') else None;print(r[0]['computed_at'] if r else 'unknown')" 2>/dev/null || echo unknown)
+            | python3 -c "import sys,json;d=sys.stdin.read();r=json.loads(d) if d.strip().startswith('[') else None;print(r[0]['computed_at'] if r else 'unknown')" 2>/dev/null || true); LAST=${LAST:-unknown}
           # Unreadable once can be a hiccup; unreadable three times over a minute is an outage (Sept 28:
           # the database went down and this step read "unknown" and passed green). Treat that as red.
           for i in 1 2; do
@@ -169,7 +174,7 @@ jobs:
             LAST=$(curl -s --max-time 20 \
               "$SUPABASE_URL/rest/v1/pp_entity_conviction?select=computed_at&order=computed_at.desc&limit=1" \
               -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
-              | python3 -c "import sys,json;d=sys.stdin.read();r=json.loads(d) if d.strip().startswith('[') else None;print(r[0]['computed_at'] if r else 'unknown')" 2>/dev/null || echo unknown)
+              | python3 -c "import sys,json;d=sys.stdin.read();r=json.loads(d) if d.strip().startswith('[') else None;print(r[0]['computed_at'] if r else 'unknown')" 2>/dev/null || true); LAST=${LAST:-unknown}
           done
           echo "Ranked queue last computed: $LAST"
           if [ "$LAST" = "unknown" ]; then

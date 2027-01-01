@@ -86,7 +86,7 @@ jobs:
           for i in 1 2 3; do
             N=$(curl -s --max-time 20 "$SUPABASE_URL/rest/v1/pp_run_log?run_at=gte.$SINCE&select=id" \
               -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
-              | python3 -c "import sys,json;d=sys.stdin.read();print(len(json.loads(d)) if d.strip().startswith('[') else 'unknown')" 2>/dev/null || echo unknown)
+              | python3 -c "import sys,json;d=sys.stdin.read();print(len(json.loads(d)) if d.strip().startswith('[') else 'unknown')" 2>/dev/null || true); N=${N:-unknown}
             [ "$N" != "unknown" ] && break; sleep 20
           done
           echo "Run-log rows written by this run: $N"
